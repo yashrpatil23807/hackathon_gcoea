@@ -1,0 +1,1372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="manifest" href="manifest.json">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#000000">
+    <title>CivicPulse | Mobile Civic App</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Leaflet CSS for Live Amravati Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom Scrollbar for App Frame */
+        .app-scroll::-webkit-scrollbar { width: 4px; }
+        .app-scroll::-webkit-scrollbar-track { background: #ffffff; }
+        .app-scroll::-webkit-scrollbar-thumb { background: #000000; border-radius: 9999px; }
+
+        /* Smooth font scaling for A / A+ / A++ */
+        html { font-size: 15px; transition: font-size 0.2s ease; }
+        html.font-lg { font-size: 17px; }
+        html.font-xl { font-size: 19px; }
+
+        /* Leaflet map container inside mobile shell */
+        #amravatiMap {
+            width: 100%;
+            height: 290px;
+            border-radius: 0.75rem;
+            border: 2px solid #000000;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body class="bg-neutral-950 text-black font-sans min-h-screen flex items-center justify-center p-0 sm:p-4 md:p-6 selection:bg-yellow-400 selection:text-black">
+
+    <!-- Mobile App Shell (Centered Phone Frame on Desktop, Fullscreen on Mobile) -->
+    <div id="appShell" class="w-full sm:max-w-[430px] h-[100dvh] sm:h-[850px] bg-white sm:rounded-[2.5rem] sm:border-[8px] border-black shadow-2xl shadow-yellow-400/10 flex flex-col overflow-hidden relative">
+
+        <!-- App Top Status & Header Bar (Black + Yellow Accent) -->
+        <header class="bg-black text-white px-4 pt-3 pb-3 border-b-4 border-yellow-400 shrink-0 z-40">
+            <div class="flex items-center justify-between gap-2">
+                <!-- Brand -->
+                <div class="flex items-center space-x-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-yellow-400 text-black flex items-center justify-center shadow-md">
+                        <i class="fa-solid fa-city text-lg"></i>
+                    </div>
+                    <div class="leading-none">
+                        <h1 class="text-lg font-black tracking-tight text-white">Civic<span class="text-yellow-400">Pulse</span></h1>
+                        <div class="flex items-center space-x-1.5 mt-0.5">
+                            <p class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider" data-i18n="citySubtitle">Amravati City Help Desk</p>
+                            <span id="liveSyncBadge" class="inline-flex items-center px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[8px] font-mono font-bold uppercase">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1 animate-pulse"></span>LIVE
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Language, Text Size & User Profile Button -->
+                <div class="flex items-center space-x-1">
+                    <select id="langSelect" onchange="changeLanguage(this.value)" title="Select Language" class="bg-neutral-900 border border-neutral-700 text-[10px] font-black text-yellow-400 rounded-lg px-1.5 py-1.5 outline-none">
+                        <option value="en">EN</option>
+                        <option value="mr">मराठी</option>
+                        <option value="hi">हिंदी</option>
+                        <option value="gu">ગુજ</option>
+                    </select>
+                    <button onclick="cycleFontSize()" title="Change Text Size" class="px-2 py-1.5 rounded-lg bg-neutral-900 border border-neutral-700 text-[10px] font-black text-yellow-400 hover:bg-neutral-800 transition-all">
+                        <span id="fontSizeLabel">A</span>
+                    </button>
+                    <button onclick="openProfileDrawer()" id="roleBadgeBtn" class="flex items-center space-x-1 px-2 py-1.5 rounded-lg bg-yellow-400 text-black text-[11px] font-black hover:bg-yellow-300 transition-all relative">
+                        <i id="roleIcon" class="fa-solid fa-user-secret"></i>
+                        <span id="roleLabel" class="max-w-[68px] truncate">Anonymous</span>
+                        <span id="notifDot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-600 border border-black"></span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Scrollable App Body -->
+        <main class="flex-1 overflow-y-auto app-scroll bg-neutral-100 px-4 py-4 pb-24 space-y-4">
+
+            <!-- ========================================================= -->
+            <!-- VIEW 1: REPORT PROBLEM (STEP-BY-STEP MOBILE FORM)         -->
+            <!-- ========================================================= -->
+            <section id="view-report" class="space-y-4">
+                <!-- Community Pride Announcement Banner (Visible to all users) -->
+                <div id="prideBanner" class="hidden bg-yellow-400 text-black rounded-2xl p-3 border-2 border-black shadow-[3px_3px_0px_#000000] flex items-start space-x-2.5">
+                    <div class="w-8 h-8 rounded-full bg-black text-yellow-400 flex items-center justify-center shrink-0 mt-0.5">
+                        <i class="fa-solid fa-award text-sm"></i>
+                    </div>
+                    <div class="text-xs leading-snug">
+                        <span class="font-black uppercase tracking-wider text-[10px] bg-black text-yellow-400 px-1.5 py-0.5 rounded" data-i18n="communityHero">Community Pride</span>
+                        <p id="prideBannerText" class="font-bold mt-1"></p>
+                    </div>
+                </div>
+
+                <!-- Hero Banner -->
+                <div class="bg-black text-white rounded-2xl p-4 border-l-4 border-red-600 shadow-md flex items-center justify-between gap-3">
+                    <div>
+                        <span class="inline-block px-2 py-0.5 rounded bg-yellow-400 text-black text-[10px] font-black uppercase tracking-wider mb-1">24x7 Support</span>
+                        <h2 class="text-base font-extrabold leading-tight" data-i18n="reportHeading">Report a City Issue</h2>
+                        <p class="text-xs text-neutral-300 mt-0.5" data-i18n="reportSub">Fast, simple, and sent directly to Amravati NMC.</p>
+                    </div>
+                    <i class="fa-solid fa-bullhorn text-yellow-400 text-3xl shrink-0"></i>
+                </div>
+
+                <form id="issueForm" onsubmit="submitIssue(event)" class="bg-white border-2 border-black rounded-2xl p-4 shadow-[4px_4px_0px_#000000] space-y-4">
+
+                    <!-- Step 1: Category Grid -->
+                    <div>
+                        <div class="flex items-center space-x-2 mb-2.5">
+                            <span class="w-6 h-6 rounded-full bg-black text-yellow-400 text-xs font-black flex items-center justify-center shrink-0">1</span>
+                            <label class="text-sm font-extrabold text-black">What is the problem?</label>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2" id="categoryGrid">
+                            <button type="button" onclick="selectCategory('Roads & Potholes')" data-cat="Roads & Potholes" class="cat-btn p-2.5 rounded-xl border-2 border-black bg-yellow-400 text-black text-xs font-bold flex items-center space-x-2 transition-all">
+                                <i class="fa-solid fa-road text-base"></i><span>Pothole / Road</span>
+                            </button>
+                            <button type="button" onclick="selectCategory('Garbage & Sanitation')" data-cat="Garbage & Sanitation" class="cat-btn p-2.5 rounded-xl border-2 border-neutral-300 bg-white text-black text-xs font-bold flex items-center space-x-2 transition-all hover:border-black">
+                                <i class="fa-solid fa-trash text-base text-red-600"></i><span>Garbage</span>
+                            </button>
+                            <button type="button" onclick="selectCategory('Streetlights & Electricity')" data-cat="Streetlights & Electricity" class="cat-btn p-2.5 rounded-xl border-2 border-neutral-300 bg-white text-black text-xs font-bold flex items-center space-x-2 transition-all hover:border-black">
+                                <i class="fa-solid fa-lightbulb text-base text-yellow-600"></i><span>Streetlight</span>
+                            </button>
+                            <button type="button" onclick="selectCategory('Water Leakage & Drainage')" data-cat="Water Leakage & Drainage" class="cat-btn p-2.5 rounded-xl border-2 border-neutral-300 bg-white text-black text-xs font-bold flex items-center space-x-2 transition-all hover:border-black">
+                                <i class="fa-solid fa-droplet text-base text-black"></i><span>Water Leak</span>
+                            </button>
+                            <button type="button" onclick="selectCategory('Other Civic Issue')" data-cat="Other Civic Issue" class="cat-btn col-span-2 p-2.5 rounded-xl border-2 border-neutral-300 bg-white text-black text-xs font-bold flex items-center justify-center space-x-2 transition-all hover:border-black">
+                                <i class="fa-solid fa-circle-question text-base text-red-600"></i><span>Other Civic Problem</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Step 2: Details -->
+                    <div class="space-y-3 pt-2 border-t border-neutral-200">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-6 h-6 rounded-full bg-black text-yellow-400 text-xs font-black flex items-center justify-center shrink-0">2</span>
+                            <label class="text-sm font-extrabold text-black">Tell us briefly</label>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-neutral-700 mb-1">Short Title *</label>
+                            <input type="text" id="issueTitle" required placeholder="e.g., Big pothole near bus stop"
+                                oninput="autoDetectCategoryAndPriority()"
+                                class="w-full bg-neutral-50 border-2 border-black focus:border-red-600 rounded-xl px-3 py-2.5 text-sm text-black placeholder-neutral-400 outline-none font-medium">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-neutral-700 mb-1">More Details *</label>
+                            <textarea id="issueDesc" rows="2" required placeholder="Describe the issue clearly..."
+                                oninput="autoDetectCategoryAndPriority()"
+                                class="w-full bg-neutral-50 border-2 border-black focus:border-red-600 rounded-xl px-3 py-2.5 text-sm text-black placeholder-neutral-400 outline-none font-medium resize-none"></textarea>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-[11px] font-bold text-neutral-700">Department</label>
+                                    <span id="autoCatBadge" class="hidden text-[9px] font-black px-1.5 py-0.5 rounded bg-yellow-400 text-black">AUTO</span>
+                                </div>
+                                <select id="issueCategory" class="w-full bg-neutral-50 border-2 border-black rounded-xl px-2 py-2 text-xs font-bold text-black outline-none">
+                                    <option value="Roads & Potholes">Roads & Potholes</option>
+                                    <option value="Garbage & Sanitation">Garbage & Sanitation</option>
+                                    <option value="Streetlights & Electricity">Streetlights</option>
+                                    <option value="Water Leakage & Drainage">Water Leakage</option>
+                                    <option value="Other Civic Issue">Other Issue</option>
+                                </select>
+                            </div>
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="text-[11px] font-bold text-neutral-700">Urgency</label>
+                                    <span id="autoPriBadge" class="hidden text-[9px] font-black px-1.5 py-0.5 rounded bg-red-600 text-white">AUTO</span>
+                                </div>
+                                <select id="issuePriority" class="w-full bg-neutral-50 border-2 border-black rounded-xl px-2 py-2 text-xs font-bold text-black outline-none">
+                                    <option value="Critical">Critical (Danger)</option>
+                                    <option value="High">High Priority</option>
+                                    <option value="Medium" selected>Normal</option>
+                                    <option value="Low">Low Priority</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Step 3: Location & Photo -->
+                    <div class="space-y-3 pt-2 border-t border-neutral-200">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-6 h-6 rounded-full bg-black text-yellow-400 text-xs font-black flex items-center justify-center shrink-0">3</span>
+                            <label class="text-sm font-extrabold text-black">Location & Photo</label>
+                        </div>
+
+                        <div class="flex gap-2">
+                            <input type="text" id="issueLocation" required placeholder="Area / landmark (e.g., Rajapeth, Amravati)"
+                                class="flex-1 bg-neutral-50 border-2 border-black focus:border-red-600 rounded-xl px-3 py-2.5 text-sm text-black placeholder-neutral-400 outline-none font-medium">
+                            <button type="button" onclick="getUserLocation()" title="Use GPS" class="px-3.5 py-2.5 rounded-xl bg-black text-yellow-400 border-2 border-black font-bold text-xs flex items-center justify-center hover:bg-neutral-800 shrink-0">
+                                <i class="fa-solid fa-location-crosshairs text-sm"></i>
+                            </button>
+                        </div>
+                        <p id="gpsStatus" class="text-[11px] font-semibold text-neutral-600"></p>
+
+                        <!-- Photo Upload -->
+                        <label for="issuePhoto" class="block w-full border-2 border-dashed border-black hover:bg-yellow-50 rounded-xl p-3.5 text-center cursor-pointer transition-all bg-neutral-50">
+                            <input type="file" id="issuePhoto" accept="image/*" class="hidden" onchange="previewPhoto(event)">
+                            <div id="photoUploadPrompt" class="flex items-center justify-center space-x-2.5">
+                                <i class="fa-solid fa-camera text-xl text-red-600"></i>
+                                <div class="text-left">
+                                    <p class="text-xs font-extrabold text-black">Tap to add a Photo (Optional)</p>
+                                    <p class="text-[10px] text-neutral-500">Auto-compressed for fast live sync</p>
+                                </div>
+                            </div>
+                            <div id="photoPreviewContainer" class="hidden">
+                                <img id="photoPreview" src="" alt="Issue preview" class="max-h-36 mx-auto rounded-lg object-cover border-2 border-black">
+                                <button type="button" onclick="removePhoto(event)" class="mt-2 px-3 py-1 rounded-lg bg-red-600 text-white text-[11px] font-bold">
+                                    <i class="fa-solid fa-trash mr-1"></i>Remove
+                                </button>
+                            </div>
+                        </label>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" class="w-full py-3.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-sm uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_#000000] active:translate-y-0.5 transition-all flex items-center justify-center space-x-2">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span>Submit Complaint</span>
+                    </button>
+                </form>
+            </section>
+
+            <!-- ========================================================= -->
+            <!-- VIEW 2: TRACK STATUS & NMC ADMIN DASHBOARD                -->
+            <!-- ========================================================= -->
+            <section id="view-dashboard" class="hidden space-y-4">
+                <!-- KPI Summary Row -->
+                <div class="grid grid-cols-4 gap-2 text-center">
+                    <div class="bg-white border-2 border-black rounded-xl p-2 shadow-[2px_2px_0px_#000000]">
+                        <div id="kpi-total" class="text-lg font-black text-black leading-none">0</div>
+                        <div class="text-[9px] font-bold text-neutral-600 uppercase mt-1">Total</div>
+                    </div>
+                    <div class="bg-yellow-400 border-2 border-black rounded-xl p-2 shadow-[2px_2px_0px_#000000]">
+                        <div id="kpi-open" class="text-lg font-black text-black leading-none">0</div>
+                        <div class="text-[9px] font-bold text-black uppercase mt-1">Open</div>
+                    </div>
+                    <div class="bg-red-600 text-white border-2 border-black rounded-xl p-2 shadow-[2px_2px_0px_#000000]">
+                        <div id="kpi-critical" class="text-lg font-black leading-none">0</div>
+                        <div class="text-[9px] font-bold uppercase mt-1">Critical</div>
+                    </div>
+                    <div class="bg-black text-yellow-400 border-2 border-black rounded-xl p-2 shadow-[2px_2px_0px_#000000]">
+                        <div id="kpi-resolved" class="text-lg font-black leading-none">0</div>
+                        <div class="text-[9px] font-bold uppercase mt-1">Solved</div>
+                    </div>
+                </div>
+
+                <!-- Search, Filter & List/Map Toggle -->
+                <div class="bg-white border-2 border-black rounded-2xl p-3 space-y-2 shadow-[3px_3px_0px_#000000]">
+                    <div class="flex items-center gap-2">
+                        <div class="relative flex-1">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-neutral-500 text-xs"></i>
+                            <input type="text" id="searchInput" oninput="renderIssues()" placeholder="Search ID, title, or area..."
+                                class="w-full bg-neutral-100 border-2 border-black rounded-xl pl-8 pr-3 py-2 text-xs font-bold text-black outline-none">
+                        </div>
+                        <div class="flex rounded-xl border-2 border-black overflow-hidden shrink-0">
+                            <button type="button" id="btnViewList" onclick="setDashboardMode('list')" class="px-2.5 py-2 text-xs font-black bg-yellow-400 text-black" title="List View">
+                                <i class="fa-solid fa-list"></i>
+                            </button>
+                            <button type="button" id="btnViewMap" onclick="setDashboardMode('map')" class="px-2.5 py-2 text-xs font-black bg-white text-black border-l-2 border-black" title="Live Map View">
+                                <i class="fa-solid fa-map-location-dot"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <select id="filterCategory" onchange="renderIssues()" class="bg-neutral-100 border-2 border-black rounded-xl px-2 py-1.5 text-[11px] font-bold text-black outline-none">
+                            <option value="All">All Categories</option>
+                            <option value="Roads & Potholes">Roads & Potholes</option>
+                            <option value="Garbage & Sanitation">Garbage</option>
+                            <option value="Streetlights & Electricity">Streetlights</option>
+                            <option value="Water Leakage & Drainage">Water Leak</option>
+                            <option value="Other Civic Issue">Other</option>
+                        </select>
+                        <select id="filterStatus" onchange="renderIssues()" class="bg-neutral-100 border-2 border-black rounded-xl px-2 py-1.5 text-[11px] font-bold text-black outline-none">
+                            <option value="All">All Status</option>
+                            <option value="Reported">Reported</option>
+                            <option value="Assigned">Assigned</option>
+                            <option value="In Progress">In Progress</option>
+                            <option value="Resolved">Resolved</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Interactive Amravati Live Map Panel -->
+                <div id="mapPanel" class="hidden bg-white border-2 border-black rounded-2xl p-3 shadow-[3px_3px_0px_#000000] space-y-2">
+                    <div class="flex items-center justify-between text-[11px] font-black">
+                        <span class="uppercase flex items-center"><i class="fa-solid fa-map-pin text-red-600 mr-1.5"></i>Amravati Live Pins</span>
+                        <div class="flex items-center space-x-2 text-[9px]">
+                            <span class="flex items-center"><span class="w-2 h-2 rounded-full bg-red-600 mr-1"></span>Open</span>
+                            <span class="flex items-center"><span class="w-2 h-2 rounded-full bg-yellow-400 border border-black mr-1"></span>Active</span>
+                            <span class="flex items-center"><span class="w-2 h-2 rounded-full bg-emerald-500 mr-1"></span>Solved</span>
+                        </div>
+                    </div>
+                    <div id="amravatiMap"></div>
+                </div>
+
+                <!-- Complaints List -->
+                <div id="issuesGrid" class="space-y-3">
+                    <!-- Populated via JS -->
+                </div>
+            </section>
+
+            <!-- ========================================================= -->
+            <!-- VIEW 3: INSIGHTS, DIRECTORY & HELP                        -->
+            <!-- ========================================================= -->
+            <section id="view-analytics" class="hidden space-y-4">
+                <div class="bg-white border-2 border-black rounded-2xl p-4 shadow-[3px_3px_0px_#000000] space-y-3">
+                    <h3 class="text-sm font-black text-black flex items-center uppercase">
+                        <i class="fa-solid fa-chart-simple text-red-600 mr-2"></i><span data-i18n="issuesByCat">Issues by Category</span>
+                    </h3>
+                    <div id="categoryBars" class="space-y-2.5">
+                        <!-- Populated via JS -->
+                    </div>
+                </div>
+
+                <!-- Amravati NMC Department Contact Directory -->
+                <div class="bg-white border-2 border-black rounded-2xl p-4 shadow-[3px_3px_0px_#000000] space-y-3">
+                    <h3 class="text-sm font-black text-black flex items-center uppercase">
+                        <i class="fa-solid fa-phone-volume text-red-600 mr-2"></i>Amravati NMC Contacts
+                    </h3>
+                    <div class="space-y-2 text-xs">
+                        <div class="p-2.5 rounded-xl bg-neutral-100 border border-black flex items-center justify-between">
+                            <div>
+                                <div class="font-black text-black">Control Room / Helpline</div>
+                                <div class="text-[11px] text-neutral-600">Rajkamal Square, Amravati</div>
+                            </div>
+                            <span class="font-mono font-black text-red-600">0721-2576111</span>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-neutral-100 border border-black flex items-center justify-between">
+                            <div>
+                                <div class="font-black text-black">Public Works (Roads)</div>
+                                <div class="text-[11px] text-neutral-600">Connected: Traffic & Drainage</div>
+                            </div>
+                            <span class="font-mono font-black text-black">0721-2576112</span>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-neutral-100 border border-black flex items-center justify-between">
+                            <div>
+                                <div class="font-black text-black">Solid Waste & Garbage</div>
+                                <div class="text-[11px] text-neutral-600">Connected: Health Dept</div>
+                            </div>
+                            <span class="font-mono font-black text-black">0721-2576113</span>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-neutral-100 border border-black flex items-center justify-between">
+                            <div>
+                                <div class="font-black text-black">Streetlights & Electrical</div>
+                                <div class="text-[11px] text-neutral-600">Connected: MSEDCL Sync</div>
+                            </div>
+                            <span class="font-mono font-black text-black">0721-2576114</span>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-neutral-100 border border-black flex items-center justify-between">
+                            <div>
+                                <div class="font-black text-black">Water Supply & Leakage</div>
+                                <div class="text-[11px] text-neutral-600">Connected: Engineering Cell</div>
+                            </div>
+                            <span class="font-mono font-black text-black">0721-2576115</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Inter-Department Connectivity Map -->
+                <div class="bg-black text-white rounded-2xl p-4 border-l-4 border-yellow-400 space-y-2">
+                    <h3 class="text-sm font-black text-yellow-400 flex items-center">
+                        <i class="fa-solid fa-diagram-project mr-2"></i>Department Connectivity
+                    </h3>
+                    <p class="text-[11px] text-neutral-300 leading-relaxed">
+                        Every complaint is auto-linked across connected Amravati NMC departments so road repairs, water pipelines, and streetlights are coordinated seamlessly.
+                    </p>
+                    <div class="text-[10px] font-mono text-yellow-300 bg-neutral-900 rounded-xl p-2 border border-neutral-700">
+                        Citizen Report → Control Room → Lead Dept ↔ Allied Dept → Proof Photo → Respectful Citizen Notice
+                    </div>
+                </div>
+
+                <div class="bg-neutral-900 text-white rounded-2xl p-4 border-2 border-black space-y-2">
+                    <h3 class="text-sm font-black text-yellow-400 flex items-center">
+                        <i class="fa-solid fa-user-shield mr-2"></i>NMC Admin Access
+                    </h3>
+                    <p class="text-xs text-neutral-300 leading-relaxed">
+                        Tap the profile button in the top-right corner or use the Welcome screen to login as <strong>NMC / Admin / Resolver</strong> with PIN <span class="font-mono font-bold text-yellow-400">1234</span>.
+                    </p>
+                </div>
+
+                <button id="installAppBtn" onclick="triggerInstall()" class="w-full py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-black font-black text-xs uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_#000000] flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-download"></i>
+                    <span>Install CivicPulse App</span>
+                </button>
+            </section>
+        </main>
+
+        <!-- Bottom Mobile Navigation Bar -->
+        <nav class="bg-black text-white border-t-4 border-yellow-400 px-2 py-2 flex items-center justify-around shrink-0 z-40">
+            <button onclick="switchTab('report')" id="nav-report" class="flex flex-col items-center space-y-0.5 px-4 py-1 text-yellow-400 transition-all">
+                <i class="fa-solid fa-plus-circle text-lg"></i>
+                <span class="text-[10px] font-black uppercase tracking-wider">Report</span>
+            </button>
+            <button onclick="switchTab('dashboard')" id="nav-dashboard" class="flex flex-col items-center space-y-0.5 px-4 py-1 text-neutral-400 hover:text-yellow-400 transition-all">
+                <i class="fa-solid fa-list-check text-lg"></i>
+                <span class="text-[10px] font-black uppercase tracking-wider">Track</span>
+            </button>
+            <button onclick="switchTab('analytics')" id="nav-analytics" class="flex flex-col items-center space-y-0.5 px-4 py-1 text-neutral-400 hover:text-yellow-400 transition-all">
+                <i class="fa-solid fa-circle-info text-lg"></i>
+                <span class="text-[10px] font-black uppercase tracking-wider">Info</span>
+            </button>
+        </nav>
+
+        <!-- First-Time Welcome & Login Screen Overlay -->
+        <div id="welcomeOverlay" class="absolute inset-0 z-50 bg-black flex flex-col justify-between p-6 text-white overflow-y-auto app-scroll">
+            <div class="space-y-4 pt-4">
+                <div class="flex items-center justify-between">
+                    <div class="w-12 h-12 rounded-2xl bg-yellow-400 text-black flex items-center justify-center shadow-lg">
+                        <i class="fa-solid fa-city text-2xl"></i>
+                    </div>
+                    <select onchange="changeLanguage(this.value)" class="bg-neutral-900 border-2 border-yellow-400 text-xs font-black text-yellow-400 rounded-xl px-2.5 py-1.5 outline-none">
+                        <option value="en">English</option>
+                        <option value="mr">मराठी (Marathi)</option>
+                        <option value="hi">हिंदी (Hindi)</option>
+                        <option value="gu">ગુજરાતી (Gujarati)</option>
+                    </select>
+                </div>
+                <div>
+                    <span class="inline-block px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black uppercase tracking-wider mb-1">Amravati Smart City</span>
+                    <h1 class="text-3xl font-black tracking-tight leading-none">Civic<span class="text-yellow-400">Pulse</span></h1>
+                    <p class="text-xs text-neutral-300 mt-2 leading-relaxed">
+                        Welcome! Report civic issues in seconds, track resolution proof photos, upvote urgent areas, and stay connected with Amravati Municipal Corporation (NMC).
+                    </p>
+                </div>
+            </div>
+
+            <div class="space-y-3 py-4">
+                <!-- Citizen Login Card (Strict Anonymous Privacy Mode) -->
+                <div class="bg-white text-black rounded-2xl p-4 border-4 border-yellow-400 space-y-2.5">
+                    <div class="flex items-center space-x-2">
+                        <i class="fa-solid fa-user-secret text-red-600 text-base"></i>
+                        <h3 class="text-sm font-black uppercase">Anonymous Citizen Access</h3>
+                    </div>
+                    <p class="text-[11px] font-medium text-neutral-700 leading-snug">
+                        Your identity is strictly protected. No name, email, or mobile number is collected, stored, or displayed anywhere on CivicPulse.
+                    </p>
+                    <button onclick="loginFromWelcome('citizen')" class="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black uppercase border-2 border-black shadow-[2px_2px_0px_#000000] flex items-center justify-center space-x-2">
+                        <i class="fa-solid fa-user-secret"></i>
+                        <span>Continue as Anonymous User →</span>
+                    </button>
+                </div>
+
+                <!-- NMC Admin Login Card -->
+                <div class="bg-neutral-900 rounded-2xl p-4 border-2 border-neutral-700 space-y-2.5">
+                    <div class="flex items-center space-x-2">
+                        <i class="fa-solid fa-user-shield text-yellow-400"></i>
+                        <h3 class="text-sm font-black uppercase text-white">NMC / Admin / Resolver</h3>
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="password" id="welcomeAdminPin" placeholder="Enter PIN (1234)" maxlength="4" class="flex-1 bg-black border-2 border-yellow-400 rounded-xl px-3 py-2 text-xs font-mono font-bold text-yellow-400 outline-none">
+                        <button onclick="loginFromWelcome('admin')" class="px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-black text-xs font-black uppercase">
+                            Login
+                        </button>
+                    </div>
+                    <p id="welcomePinError" class="hidden text-[11px] text-red-400 font-bold">Incorrect PIN. Demo PIN is 1234.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- User Profile & Notification History Drawer -->
+        <div id="profileDrawer" class="hidden absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex justify-end">
+            <div class="w-[88%] max-w-[360px] h-full bg-white border-l-4 border-black flex flex-col">
+                <div class="bg-black text-white p-4 border-b-4 border-yellow-400 flex items-center justify-between">
+                    <div class="flex items-center space-x-2.5">
+                        <div class="w-10 h-10 rounded-full bg-yellow-400 text-black flex items-center justify-center font-black">
+                            <i id="profileAvatarIcon" class="fa-solid fa-user-secret"></i>
+                        </div>
+                        <div>
+                            <div id="profileNameDisplay" class="text-sm font-black text-white">Anonymous User</div>
+                            <div id="profileRoleDisplay" class="text-[10px] font-bold text-yellow-400 uppercase">Privacy Protected • Anonymous</div>
+                        </div>
+                    </div>
+                    <button onclick="closeProfileDrawer()" class="text-white hover:text-yellow-400 text-lg font-bold">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <div class="flex-1 overflow-y-auto app-scroll p-4 space-y-4">
+                    <div class="space-y-2">
+                        <h4 class="text-xs font-black uppercase text-black flex items-center">
+                            <i class="fa-solid fa-bell text-red-600 mr-1.5"></i>Notifications
+                        </h4>
+                        <div id="notificationsList" class="space-y-2"></div>
+                    </div>
+
+                    <div class="space-y-2 pt-2 border-t-2 border-neutral-200">
+                        <h4 class="text-xs font-black uppercase text-black flex items-center">
+                            <i class="fa-solid fa-clock-rotate-left text-black mr-1.5"></i>My Complaint History
+                        </h4>
+                        <div id="myHistoryList" class="space-y-2"></div>
+                    </div>
+                </div>
+
+                <div class="p-3 bg-neutral-100 border-t-2 border-black flex gap-2">
+                    <button onclick="closeProfileDrawer(); openRoleModal();" class="flex-1 py-2 rounded-xl bg-yellow-400 border-2 border-black text-black text-xs font-black uppercase">
+                        Switch Mode
+                    </button>
+                    <button onclick="logoutUser()" class="px-4 py-2 rounded-xl bg-red-600 border-2 border-black text-white text-xs font-black uppercase">
+                        Logout
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Hidden Proof-of-Resolution Photo Input -->
+        <input type="file" id="resolutionPhotoInput" accept="image/*" class="hidden" onchange="handleResolutionPhoto(event)">
+
+        <!-- Role Login Modal -->
+        <div id="roleModal" class="hidden absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-white border-4 border-black rounded-3xl p-5 w-full shadow-[6px_6px_0px_#facc15] space-y-4">
+                <div class="flex items-center justify-between border-b-2 border-black pb-2">
+                    <h3 class="text-base font-black text-black uppercase">Switch Mode</h3>
+                    <button onclick="closeRoleModal()" class="text-black hover:text-red-600 text-lg font-bold">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <button onclick="switchRole('citizen')" class="w-full p-3.5 rounded-2xl border-2 border-black bg-yellow-400 hover:bg-yellow-300 text-black text-left flex items-center space-x-3 transition-all">
+                    <div class="w-9 h-9 rounded-xl bg-black text-yellow-400 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-user-secret"></i>
+                    </div>
+                    <div>
+                        <div class="text-xs font-black uppercase">Anonymous User Mode</div>
+                        <div class="text-[11px] font-medium text-neutral-800">Report, upvote &amp; view status privately</div>
+                    </div>
+                </button>
+                <div class="p-3.5 rounded-2xl border-2 border-black bg-neutral-100 space-y-2.5">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-9 h-9 rounded-xl bg-red-600 text-white flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-user-shield"></i>
+                        </div>
+                        <div>
+                            <div class="text-xs font-black uppercase text-black">NMC / Admin / Resolver</div>
+                            <div class="text-[11px] text-neutral-600">Update ticket statuses & proof</div>
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="password" id="adminPinInput" placeholder="PIN: 1234" maxlength="4"
+                            class="flex-1 bg-white border-2 border-black rounded-xl px-3 py-2 text-xs font-mono font-bold text-black outline-none">
+                        <button onclick="verifyAdminPin()" class="px-4 py-2 rounded-xl bg-black hover:bg-red-600 text-yellow-400 hover:text-white text-xs font-black uppercase transition-all">
+                            Login
+                        </button>
+                    </div>
+                    <p id="pinError" class="hidden text-[11px] text-red-600 font-bold">Incorrect PIN. Use 1234.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Toast Notification Container -->
+        <div id="toastBox" class="hidden absolute top-16 left-4 right-4 z-50 bg-black text-yellow-400 border-2 border-yellow-400 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xl flex items-center justify-between">
+            <span id="toastText"></span>
+            <i class="fa-solid fa-circle-check ml-2"></i>
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Optional Firebase Firestore Real-Time Sync Module (auto-falls back to BroadcastChannel + localStorage) -->
+    <script type="module">
+        const FIREBASE_CONFIG = {
+            apiKey: "",
+            authDomain: "",
+            projectId: "",
+            storageBucket: "",
+            messagingSenderId: "",
+            appId: ""
+        };
+
+        window.liveIssues = null;
+
+        if (FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId) {
+            try {
+                const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+                const { getFirestore, collection, onSnapshot, setDoc, doc, updateDoc, increment, query, orderBy } =
+                    await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+
+                const app = initializeApp(FIREBASE_CONFIG);
+                const db = getFirestore(app);
+                window.__civicCloudEnabled = true;
+
+                const badge = document.getElementById('liveSyncBadge');
+                if (badge) badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1 animate-pulse"></span>FIRESTORE';
+
+                onSnapshot(query(collection(db, "civicpulse_issues"), orderBy("createdAt", "desc")), (snap) => {
+                    const cloudIssues = snap.docs.map(d => ({ ...d.data(), reporter: 'Anonymous User' }));
+                    window.liveIssues = cloudIssues;
+                    if (cloudIssues.length > 0 && typeof window.onCloudIssuesSync === 'function') {
+                        window.onCloudIssuesSync(cloudIssues);
+                    }
+                });
+
+                window.addIssueToCloud = async (issue) => {
+                    await setDoc(doc(db, "civicpulse_issues", issue.id), { ...issue, reporter: 'Anonymous User' });
+                };
+
+                window.updateIssueInCloud = async (id, updates) => {
+                    await updateDoc(doc(db, "civicpulse_issues", id), updates);
+                };
+
+                window.upvoteIssueInCloud = async (id) => {
+                    await updateDoc(doc(db, "civicpulse_issues", id), { upvotes: increment(1) });
+                };
+
+                window.syncIssueToFirestore = window.addIssueToCloud;
+            } catch (err) {
+                console.warn("Firestore fallback active:", err);
+            }
+        }
+    </script>
+
+    <script>
+        const STORAGE_KEY = 'civicpulse_amravati_v3';
+        const USER_KEY = 'civicpulse_user_v3';
+        const NOTIF_KEY = 'civicpulse_notifs_v3';
+        const CHANNEL_NAME = 'civicpulse_live_demo_channel';
+
+        let currentPhotoData = null;
+        let currentCoords = { lat: 20.9320, lng: 77.7523 };
+        let deferredPrompt = null;
+        let currentRole = 'citizen';
+        let currentUser = { name: 'Anonymous User', role: 'citizen' };
+        let pendingResolveId = null;
+        let dashboardMode = 'list';
+        let leafletMap = null;
+        let mapMarkersLayer = null;
+        let liveChannel = null;
+
+        const STATUS_STEPS = ['Reported', 'Assigned', 'In Progress', 'Resolved'];
+
+        const i18n = {
+            en: { citySubtitle: 'Amravati City Help Desk', reportHeading: 'Report a City Issue', reportSub: 'Fast, simple, and sent directly to Amravati NMC.', communityHero: 'Community Pride', issuesByCat: 'Issues by Category' },
+            mr: { citySubtitle: 'अमरावती शहर मदत कक्ष', reportHeading: 'नागरी समस्या नोंदवा', reportSub: 'जलद, सोपे आणि थेट अमरावती मनपाकडे पाठवले जाते.', communityHero: 'नागरिक सन्मान', issuesByCat: 'प्रकारानुसार तक्रारी' },
+            hi: { citySubtitle: 'अमरावती शहर सहायता केंद्र', reportHeading: 'नागरिक समस्या दर्ज करें', reportSub: 'तेज़, आसान और सीधे अमरावती नगर निगम को भेजा जाता है।', communityHero: 'नागरिक सम्मान', issuesByCat: 'श्रेणी के अनुसार शिकायतें' },
+            gu: { citySubtitle: 'અમરાવતી શહેર મદદ કેન્દ્ર', reportHeading: 'નાગરિક સમસ્યા નોંધાવો', reportSub: 'ઝડપી, સરળ અને સીધું અમરાવતી મહાનગરપાલિકાને મોકલાય છે.', communityHero: 'નાગરિક સન્માન', issuesByCat: 'શ્રેણી મુજબ ફરિયાદો' }
+        };
+
+        const deptConnectivity = {
+            'Roads & Potholes': 'Public Works ↔ Traffic Police ↔ Drainage',
+            'Garbage & Sanitation': 'Solid Waste ↔ Health Dept',
+            'Streetlights & Electricity': 'Electrical Cell ↔ MSEDCL',
+            'Water Leakage & Drainage': 'Water Supply ↔ Engineering Cell',
+            'Other Civic Issue': 'Central Control Room ↔ Nodal Officer'
+        };
+
+        const defaultIssues = [
+            {
+                id: 'CP-2042',
+                title: 'Deep pothole near Rajapeth Square',
+                description: 'Large crater causing two-wheeler skids during evening traffic.',
+                category: 'Roads & Potholes',
+                priority: 'Critical',
+                location: 'Rajapeth Square, Amravati',
+                coords: { lat: 20.9355, lng: 77.7568 },
+                status: 'In Progress',
+                date: '19 Dec',
+                createdAt: 1734600000000,
+                reporter: 'Anonymous User',
+                connectedDepts: deptConnectivity['Roads & Potholes'],
+                upvotes: 6,
+                upvotedByMe: false,
+                photo: null,
+                resolutionPhoto: null
+            },
+            {
+                id: 'CP-2041',
+                title: 'Garbage pile overflowing near market',
+                description: 'Waste has not been collected for 3 days near Irwin Square lane.',
+                category: 'Garbage & Sanitation',
+                priority: 'High',
+                location: 'Irwin Square, Amravati',
+                coords: { lat: 20.9312, lng: 77.7495 },
+                status: 'Assigned',
+                date: '18 Dec',
+                createdAt: 1734513600000,
+                reporter: 'Anonymous User',
+                connectedDepts: deptConnectivity['Garbage & Sanitation'],
+                upvotes: 3,
+                upvotedByMe: false,
+                photo: null,
+                resolutionPhoto: null
+            },
+            {
+                id: 'CP-2039',
+                title: 'Streetlights fixed on Camp Road',
+                description: 'Entire stretch was dark after 7 PM; now restored with new LEDs.',
+                category: 'Streetlights & Electricity',
+                priority: 'Medium',
+                location: 'Camp Road, Amravati',
+                coords: { lat: 20.9268, lng: 77.7615 },
+                status: 'Resolved',
+                date: '16 Dec',
+                createdAt: 1734340800000,
+                reporter: 'Anonymous User',
+                connectedDepts: deptConnectivity['Streetlights & Electricity'],
+                upvotes: 4,
+                upvotedByMe: false,
+                photo: null,
+                resolutionPhoto: null
+            }
+        ];
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const box = document.getElementById('toastBox');
+            const text = document.getElementById('toastText');
+            if (!box || !text) return;
+            text.textContent = msg;
+            box.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => box.classList.add('hidden'), 3000);
+        }
+
+        function getIssues() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                return raw ? JSON.parse(raw) : [...defaultIssues];
+            } catch {
+                return [...defaultIssues];
+            }
+        }
+
+        function saveIssues(issues, broadcast = true) {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(issues));
+            } catch {}
+            if (broadcast && liveChannel) {
+                liveChannel.postMessage({ type: 'ISSUES_UPDATED', issues });
+            }
+        }
+
+        window.onCloudIssuesSync = function(cloudIssues) {
+            saveIssues(cloudIssues, false);
+            renderPrideBanner();
+            renderIssues();
+            renderAnalytics();
+        };
+
+        function setupLiveSyncChannel() {
+            if ('BroadcastChannel' in window) {
+                liveChannel = new BroadcastChannel(CHANNEL_NAME);
+                liveChannel.onmessage = (event) => {
+                    if (event.data && event.data.type === 'ISSUES_UPDATED') {
+                        try {
+                            localStorage.setItem(STORAGE_KEY, JSON.stringify(event.data.issues));
+                        } catch {}
+                        document.getElementById('notifDot').classList.remove('hidden');
+                        renderPrideBanner();
+                        renderIssues();
+                        renderAnalytics();
+                        showToast('Live update received from another tab/device');
+                    }
+                };
+            }
+        }
+
+        function switchTab(tab) {
+            ['report', 'dashboard', 'analytics'].forEach(name => {
+                const view = document.getElementById(`view-${name}`);
+                if (view) view.classList.toggle('hidden', name !== tab);
+                const nav = document.getElementById(`nav-${name}`);
+                if (nav) {
+                    nav.classList.toggle('text-yellow-400', name === tab);
+                    nav.classList.toggle('text-neutral-400', name !== tab);
+                }
+            });
+            if (tab === 'dashboard') {
+                renderIssues();
+                if (dashboardMode === 'map') setTimeout(initOrUpdateMap, 80);
+            }
+            if (tab === 'analytics') renderAnalytics();
+        }
+
+        function setDashboardMode(mode) {
+            dashboardMode = mode;
+            const listBtn = document.getElementById('btnViewList');
+            const mapBtn = document.getElementById('btnViewMap');
+            const mapPanel = document.getElementById('mapPanel');
+            if (mode === 'map') {
+                listBtn.className = 'px-2.5 py-2 text-xs font-black bg-white text-black';
+                mapBtn.className = 'px-2.5 py-2 text-xs font-black bg-yellow-400 text-black border-l-2 border-black';
+                mapPanel.classList.remove('hidden');
+                setTimeout(initOrUpdateMap, 80);
+            } else {
+                listBtn.className = 'px-2.5 py-2 text-xs font-black bg-yellow-400 text-black';
+                mapBtn.className = 'px-2.5 py-2 text-xs font-black bg-white text-black border-l-2 border-black';
+                mapPanel.classList.add('hidden');
+            }
+        }
+
+        function initOrUpdateMap() {
+            if (typeof L === 'undefined') return;
+            if (!leafletMap) {
+                leafletMap = L.map('amravatiMap').setView([20.9320, 77.7523], 13);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap'
+                }).addTo(leafletMap);
+                mapMarkersLayer = L.layerGroup().addTo(leafletMap);
+            }
+            leafletMap.invalidateSize();
+            mapMarkersLayer.clearLayers();
+
+            const issues = getIssues();
+            issues.forEach((item, idx) => {
+                const base = item.coords || {
+                    lat: 20.9320 + ((idx % 3) - 1) * 0.004,
+                    lng: 77.7523 + ((idx % 2) - 0.5) * 0.006
+                };
+                const color = item.status === 'Resolved' ? '#10b981' : (item.status === 'In Progress' || item.status === 'Assigned' ? '#facc15' : '#dc2626');
+                const marker = L.circleMarker([base.lat, base.lng], {
+                    radius: 9,
+                    fillColor: color,
+                    color: '#000000',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.95
+                }).addTo(mapMarkersLayer);
+
+                marker.bindPopup(`
+                    <div style="font-family: Inter, sans-serif; font-size: 12px;">
+                        <strong>${item.id}</strong> • ${item.status}<br/>
+                        <span>${item.title}</span><br/>
+                        <small>${item.category} • By Anonymous User</small><br/>
+                        <small>👍 ${item.upvotes || 0} upvotes • ${item.location}</small>
+                    </div>
+                `);
+            });
+        }
+
+        function selectCategory(cat) {
+            const select = document.getElementById('issueCategory');
+            if (select) select.value = cat;
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                const isActive = btn.getAttribute('data-cat') === cat;
+                btn.classList.toggle('bg-yellow-400', isActive);
+                btn.classList.toggle('border-black', isActive);
+                btn.classList.toggle('bg-white', !isActive);
+                btn.classList.toggle('border-neutral-300', !isActive);
+            });
+        }
+
+        function autoDetectCategoryAndPriority() {
+            const titleEl = document.getElementById('issueTitle');
+            const descEl = document.getElementById('issueDesc');
+            const text = `${titleEl ? titleEl.value : ''} ${descEl ? descEl.value : ''}`.toLowerCase();
+            if (!text.trim()) return;
+
+            let detectedCat = null;
+            if (/pothole|road|footpath|asphalt|crater/.test(text)) detectedCat = 'Roads & Potholes';
+            else if (/garbage|trash|waste|smell|dump|dustbin/.test(text)) detectedCat = 'Garbage & Sanitation';
+            else if (/light|lamp|dark|pole|electric|wire/.test(text)) detectedCat = 'Streetlights & Electricity';
+            else if (/water|leak|pipe|drain|sewage|overflow/.test(text)) detectedCat = 'Water Leakage & Drainage';
+
+            if (detectedCat) {
+                selectCategory(detectedCat);
+                const badge = document.getElementById('autoCatBadge');
+                if (badge) badge.classList.remove('hidden');
+            }
+
+            let detectedPri = null;
+            if (/danger|accident|skid|open wire|shock|flood|emergency/.test(text)) detectedPri = 'Critical';
+            else if (/urgent|big|large|blocked|overflow|days/.test(text)) detectedPri = 'High';
+
+            if (detectedPri) {
+                const priEl = document.getElementById('issuePriority');
+                if (priEl) priEl.value = detectedPri;
+                const badge = document.getElementById('autoPriBadge');
+                if (badge) badge.classList.remove('hidden');
+            }
+        }
+
+        function changeLanguage(lang) {
+            const dict = i18n[lang] || i18n.en;
+            document.getElementById('langSelect').value = lang;
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (dict[key]) el.textContent = dict[key];
+            });
+            showToast('Language updated');
+        }
+
+        function getNotifs() {
+            try {
+                const raw = localStorage.getItem(NOTIF_KEY);
+                return raw ? JSON.parse(raw) : [{
+                    title: 'With Respect & Gratitude',
+                    text: 'Thank you Anonymous User! Your report "Streetlights fixed on Camp Road" has been resolved by Amravati NMC.',
+                    time: '16 Dec'
+                }];
+            } catch {
+                return [];
+            }
+        }
+
+        function addNotif(title, text) {
+            const list = getNotifs();
+            list.unshift({ title, text, time: 'Just now' });
+            try { localStorage.setItem(NOTIF_KEY, JSON.stringify(list)); } catch {}
+            document.getElementById('notifDot').classList.remove('hidden');
+            renderPrideBanner();
+        }
+
+        function renderPrideBanner() {
+            const resolved = getIssues().find(i => i.status === 'Resolved');
+            const banner = document.getElementById('prideBanner');
+            if (resolved) {
+                document.getElementById('prideBannerText').textContent =
+                    `Saluting our Anonymous User! "${resolved.title}" is officially RESOLVED by Amravati NMC.`;
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        function loginFromWelcome(role) {
+            if (role === 'admin') {
+                if (document.getElementById('welcomeAdminPin').value.trim() !== '1234') {
+                    document.getElementById('welcomePinError').classList.remove('hidden');
+                    return;
+                }
+                currentUser = { name: 'NMC Officer', role: 'admin' };
+                switchRole('admin');
+                document.getElementById('roleLabel').textContent = 'Admin';
+            } else {
+                currentUser = { name: 'Anonymous User', role: 'citizen' };
+                switchRole('citizen');
+                document.getElementById('roleLabel').textContent = 'Anonymous';
+            }
+            try { localStorage.setItem(USER_KEY, JSON.stringify(currentUser)); } catch {}
+            document.getElementById('welcomeOverlay').classList.add('hidden');
+        }
+
+        function openProfileDrawer() {
+            document.getElementById('notifDot').classList.add('hidden');
+            document.getElementById('profileNameDisplay').textContent = currentRole === 'admin' ? 'NMC Officer' : 'Anonymous User';
+            document.getElementById('profileRoleDisplay').textContent = currentRole === 'admin' ? 'NMC / Admin / Resolver' : 'Privacy Protected • Anonymous Mode';
+            document.getElementById('profileAvatarIcon').className = currentRole === 'admin' ? 'fa-solid fa-user-shield' : 'fa-solid fa-user-secret';
+
+            const notifs = getNotifs();
+            document.getElementById('notificationsList').innerHTML = notifs.map(n => `
+                <div class="p-2.5 rounded-xl bg-yellow-100 border-2 border-black text-xs">
+                    <div class="font-black text-black flex justify-between"><span>${n.title}</span><span class="text-[10px] text-neutral-600">${n.time}</span></div>
+                    <p class="text-neutral-800 mt-0.5 leading-snug">${n.text}</p>
+                </div>`).join('') || '<div class="text-xs text-neutral-500">No notifications yet.</div>';
+
+            const myIssues = getIssues();
+            document.getElementById('myHistoryList').innerHTML = myIssues.map(i => `
+                <div class="p-2.5 rounded-xl bg-neutral-100 border border-black text-xs flex justify-between items-center">
+                    <div>
+                        <div class="font-black text-black">${i.title}</div>
+                        <div class="text-[10px] text-neutral-600 font-mono">${i.id} • By Anonymous User</div>
+                    </div>
+                    <span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-black text-yellow-400">${i.status}</span>
+                </div>`).join('') || '<div class="text-xs text-neutral-500">No reports submitted yet.</div>';
+
+            document.getElementById('profileDrawer').classList.remove('hidden');
+        }
+
+        function closeProfileDrawer() {
+            document.getElementById('profileDrawer').classList.add('hidden');
+        }
+
+        function logoutUser() {
+            closeProfileDrawer();
+            document.getElementById('welcomeOverlay').classList.remove('hidden');
+        }
+
+        function triggerResolutionPhoto(id) {
+            pendingResolveId = id;
+            document.getElementById('resolutionPhotoInput').click();
+        }
+
+        function handleResolutionPhoto(event) {
+            const file = event.target.files[0];
+            if (!file || !pendingResolveId) return;
+            compressImageFile(file, 720, 0.72, (compressedDataUrl) => {
+                const issues = getIssues();
+                const idx = issues.findIndex(i => i.id === pendingResolveId);
+                if (idx > -1) {
+                    issues[idx].resolutionPhoto = compressedDataUrl;
+                    saveIssues(issues);
+                    if (window.syncIssueToFirestore) window.syncIssueToFirestore(issues[idx]);
+                    renderIssues();
+                    showToast(`Resolution proof uploaded for ${pendingResolveId}!`);
+                }
+                pendingResolveId = null;
+                event.target.value = '';
+            });
+        }
+
+        function getUserLocation() {
+            const status = document.getElementById('gpsStatus');
+            if (!navigator.geolocation) {
+                status.textContent = 'GPS not supported on this browser.';
+                return;
+            }
+            status.textContent = 'Finding your location...';
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const lat = pos.coords.latitude.toFixed(4);
+                    const lng = pos.coords.longitude.toFixed(4);
+                    currentCoords = { lat: Number(lat), lng: Number(lng) };
+                    document.getElementById('issueLocation').value = `GPS: ${lat}, ${lng}`;
+                    status.textContent = 'Location pinned successfully.';
+                },
+                () => {
+                    currentCoords = { lat: 20.9355, lng: 77.7568 };
+                    document.getElementById('issueLocation').value = 'Rajapeth, Amravati (Approx)';
+                    status.textContent = 'Could not access GPS. Added default area.';
+                }
+            );
+        }
+
+        function compressImageFile(file, maxWidth, quality, callback) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const scale = Math.min(1, maxWidth / img.width);
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.round(img.width * scale);
+                    canvas.height = Math.round(img.height * scale);
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    callback(canvas.toDataURL('image/jpeg', quality));
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function previewPhoto(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            compressImageFile(file, 720, 0.72, (compressedDataUrl) => {
+                currentPhotoData = compressedDataUrl;
+                document.getElementById('photoPreview').src = currentPhotoData;
+                document.getElementById('photoUploadPrompt').classList.add('hidden');
+                document.getElementById('photoPreviewContainer').classList.remove('hidden');
+            });
+        }
+
+        function removePhoto(event) {
+            event.preventDefault();
+            event.stopPropagation();
+            currentPhotoData = null;
+            document.getElementById('issuePhoto').value = '';
+            document.getElementById('photoUploadPrompt').classList.remove('hidden');
+            document.getElementById('photoPreviewContainer').classList.add('hidden');
+        }
+
+        function submitIssue(event) {
+            event.preventDefault();
+            const issues = getIssues();
+            const category = document.getElementById('issueCategory').value;
+            const newIssue = {
+                id: 'CP-' + Math.floor(2050 + Math.random() * 7900),
+                title: document.getElementById('issueTitle').value.trim(),
+                description: document.getElementById('issueDesc').value.trim(),
+                category,
+                priority: document.getElementById('issuePriority').value,
+                location: document.getElementById('issueLocation').value.trim(),
+                coords: { ...currentCoords },
+                status: 'Reported',
+                date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+                createdAt: Date.now(),
+                reporter: 'Anonymous User',
+                connectedDepts: deptConnectivity[category] || deptConnectivity['Other Civic Issue'],
+                upvotes: 1,
+                upvotedByMe: true,
+                photo: currentPhotoData,
+                resolutionPhoto: null
+            };
+            issues.unshift(newIssue);
+            saveIssues(issues);
+            if (window.addIssueToCloud) window.addIssueToCloud(newIssue);
+
+            document.getElementById('issueForm').reset();
+            removePhoto({ preventDefault() {}, stopPropagation() {} });
+            document.getElementById('autoCatBadge').classList.add('hidden');
+            document.getElementById('autoPriBadge').classList.add('hidden');
+            selectCategory('Roads & Potholes');
+
+            showToast(`Thank you! Ticket ${newIssue.id} submitted anonymously.`);
+            switchTab('dashboard');
+        }
+
+        function toggleUpvote(id) {
+            const issues = getIssues();
+            const idx = issues.findIndex(i => i.id === id);
+            if (idx === -1) return;
+
+            const item = issues[idx];
+            const currentVotes = item.upvotes || 0;
+            if (item.upvotedByMe) {
+                item.upvotes = Math.max(0, currentVotes - 1);
+                item.upvotedByMe = false;
+                showToast(`Upvote removed from ${id}`);
+            } else {
+                item.upvotes = currentVotes + 1;
+                item.upvotedByMe = true;
+                if (item.upvotes >= 5 && item.priority !== 'Critical') {
+                    item.priority = 'Critical';
+                    showToast(`${id} auto-escalated to CRITICAL (5+ upvotes)!`);
+                } else {
+                    showToast(`Upvoted ${id} (${item.upvotes} citizens)`);
+                }
+            }
+
+            saveIssues(issues);
+            if (window.upvoteIssueInCloud) {
+                window.upvoteIssueInCloud(id);
+            } else if (window.syncIssueToFirestore) {
+                window.syncIssueToFirestore(item);
+            }
+            renderIssues();
+        }
+
+        function updateStatus(id, newStatus) {
+            const issues = getIssues();
+            const idx = issues.findIndex(i => i.id === id);
+            if (idx > -1) {
+                issues[idx].status = newStatus;
+                saveIssues(issues);
+                if (window.updateIssueInCloud) {
+                    window.updateIssueInCloud(id, { status: newStatus });
+                } else if (window.syncIssueToFirestore) {
+                    window.syncIssueToFirestore(issues[idx]);
+                }
+                renderIssues();
+                if (newStatus === 'Resolved') {
+                    addNotif('With Respect & Gratitude', `Thank you Anonymous User for helping Amravati! Your complaint "${issues[idx].title}" (${id}) has been proudly resolved.`);
+                    showToast(`Resolved! Respectful anonymous notice sent.`);
+                } else {
+                    showToast(`${id} marked as ${newStatus}`);
+                }
+            }
+        }
+
+        const fontSizes = ['', 'font-lg', 'font-xl'];
+        const fontLabels = ['A', 'A+', 'A++'];
+        let fontIdx = 0;
+        function cycleFontSize() {
+            document.documentElement.classList.remove('font-lg', 'font-xl');
+            fontIdx = (fontIdx + 1) % fontSizes.length;
+            if (fontSizes[fontIdx]) document.documentElement.classList.add(fontSizes[fontIdx]);
+            document.getElementById('fontSizeLabel').textContent = fontLabels[fontIdx];
+        }
+
+        function openRoleModal() {
+            document.getElementById('pinError').classList.add('hidden');
+            document.getElementById('adminPinInput').value = '';
+            document.getElementById('roleModal').classList.remove('hidden');
+        }
+
+        function closeRoleModal() {
+            document.getElementById('roleModal').classList.add('hidden');
+        }
+
+        function switchRole(role) {
+            currentRole = role;
+            const icon = document.getElementById('roleIcon');
+            const label = document.getElementById('roleLabel');
+            const btn = document.getElementById('roleBadgeBtn');
+            if (role === 'admin') {
+                icon.className = 'fa-solid fa-user-shield';
+                label.textContent = 'Admin';
+                btn.className = 'flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-red-600 text-white text-xs font-black hover:bg-red-500 transition-all';
+                showToast('NMC Admin mode unlocked');
+                switchTab('dashboard');
+            } else {
+                icon.className = 'fa-solid fa-user-secret';
+                label.textContent = 'Anonymous';
+                btn.className = 'flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-yellow-400 text-black text-xs font-black hover:bg-yellow-300 transition-all';
+                showToast('Switched to Anonymous User mode');
+            }
+            closeRoleModal();
+            renderIssues();
+        }
+
+        function verifyAdminPin() {
+            if (document.getElementById('adminPinInput').value.trim() === '1234') {
+                switchRole('admin');
+            } else {
+                document.getElementById('pinError').classList.remove('hidden');
+            }
+        }
+
+        function renderTimeline(status) {
+            const activeIdx = Math.max(0, STATUS_STEPS.indexOf(status));
+            return `
+            <div class="grid grid-cols-4 gap-1 pt-1">
+                ${STATUS_STEPS.map((step, idx) => {
+                    const done = idx <= activeIdx;
+                    return `
+                    <div class="text-center">
+                        <div class="h-1.5 rounded-full border border-black ${done ? 'bg-yellow-400' : 'bg-neutral-200'}"></div>
+                        <div class="text-[8px] font-black uppercase mt-1 ${done ? 'text-black' : 'text-neutral-400'}">${step}</div>
+                    </div>`;
+                }).join('')}
+            </div>`;
+        }
+
+        function renderIssues() {
+            const allIssues = getIssues();
+            document.getElementById('kpi-total').textContent = allIssues.length;
+            document.getElementById('kpi-open').textContent = allIssues.filter(i => i.status !== 'Resolved').length;
+            document.getElementById('kpi-critical').textContent = allIssues.filter(i => i.priority === 'Critical' && i.status !== 'Resolved').length;
+            document.getElementById('kpi-resolved').textContent = allIssues.filter(i => i.status === 'Resolved').length;
+
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            const catFilter = document.getElementById('filterCategory').value;
+            const statusFilter = document.getElementById('filterStatus').value;
+
+            const filtered = allIssues.filter(i => {
+                const matchQuery = i.id.toLowerCase().includes(query) || i.title.toLowerCase().includes(query) || i.location.toLowerCase().includes(query);
+                const matchCat = catFilter === 'All' || i.category === catFilter;
+                const matchStatus = statusFilter === 'All' || i.status === statusFilter;
+                return matchQuery && matchCat && matchStatus;
+            });
+
+            const grid = document.getElementById('issuesGrid');
+            if (filtered.length === 0) {
+                grid.innerHTML = `<div class="text-center py-8 text-neutral-500 text-xs font-bold">No matching complaints found.</div>`;
+            } else {
+                grid.innerHTML = filtered.map(item => {
+                    const priStyle = {
+                        Critical: 'bg-red-600 text-white',
+                        High: 'bg-black text-yellow-400',
+                        Medium: 'bg-yellow-400 text-black',
+                        Low: 'bg-neutral-200 text-black'
+                    }[item.priority] || 'bg-neutral-200 text-black';
+
+                    const statusBadge = {
+                        Reported: 'bg-red-100 text-red-700 border-red-600',
+                        Assigned: 'bg-amber-100 text-amber-900 border-amber-700',
+                        'In Progress': 'bg-yellow-100 text-black border-black',
+                        Resolved: 'bg-black text-yellow-400 border-black'
+                    }[item.status] || 'bg-neutral-100 text-black';
+
+                    return `
+                    <article class="bg-white border-2 border-black rounded-2xl overflow-hidden shadow-[3px_3px_0px_#000000]">
+                        ${(item.photo || item.resolutionPhoto) ? `
+                        <div class="grid ${item.photo && item.resolutionPhoto ? 'grid-cols-2' : 'grid-cols-1'} border-b-2 border-black">
+                            ${item.photo ? `<div class="relative"><img src="${item.photo}" alt="Before" class="w-full h-32 object-cover"><span class="absolute bottom-1 left-1 px-1.5 py-0.5 bg-black/80 text-white text-[9px] font-black rounded">BEFORE</span></div>` : ''}
+                            ${item.resolutionPhoto ? `<div class="relative border-l-2 border-black"><img src="${item.resolutionPhoto}" alt="After" class="w-full h-32 object-cover"><span class="absolute bottom-1 left-1 px-1.5 py-0.5 bg-yellow-400 text-black text-[9px] font-black rounded">RESOLVED PROOF</span></div>` : ''}
+                        </div>` : ''}
+                        <div class="p-3.5 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[10px] font-mono font-bold text-neutral-600">${item.id} • ${item.date} • By Anonymous User</span>
+                                <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase ${priStyle}">${item.priority}</span>
+                            </div>
+                            <h3 class="font-extrabold text-black text-sm leading-snug">${item.title}</h3>
+                            <p class="text-xs text-neutral-600">${item.description}</p>
+                            ${renderTimeline(item.status)}
+                            <div class="text-[11px] font-semibold text-neutral-700 flex flex-wrap gap-x-3 gap-y-1 pt-1 border-t border-neutral-200">
+                                <span><i class="fa-solid fa-layer-group text-red-600 mr-1"></i>${item.category}</span>
+                                <span><i class="fa-solid fa-location-dot text-black mr-1"></i>${item.location}</span>
+                            </div>
+                            <div class="text-[10px] font-mono bg-neutral-100 border border-neutral-300 rounded-lg px-2 py-1 text-neutral-700">
+                                <i class="fa-solid fa-diagram-project text-red-600 mr-1"></i>${item.connectedDepts || deptConnectivity[item.category] || 'Central Control Room'}
+                            </div>
+                            <div class="pt-2 flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="px-2 py-0.5 rounded border text-[10px] font-black uppercase ${statusBadge}">${item.status}</span>
+                                    <button onclick="toggleUpvote('${item.id}')" class="px-2 py-0.5 rounded-lg border-2 border-black text-[10px] font-black ${item.upvotedByMe ? 'bg-yellow-400 text-black' : 'bg-white text-black hover:bg-neutral-100'}">
+                                        <i class="fa-solid fa-thumbs-up mr-1"></i>Me Too (${item.upvotes || 0})
+                                    </button>
+                                </div>
+                                ${currentRole === 'admin' ? `
+                                <div class="flex items-center gap-1.5">
+                                    ${item.status === 'Resolved' ? `<button onclick="triggerResolutionPhoto('${item.id}')" class="px-2 py-1 rounded-lg bg-black text-yellow-400 border-2 border-black text-[10px] font-black uppercase"><i class="fa-solid fa-camera mr-1"></i>Proof</button>` : ''}
+                                    <select onchange="updateStatus('${item.id}', this.value)" class="bg-yellow-400 border-2 border-black rounded-lg px-2 py-1 text-[11px] font-black text-black outline-none">
+                                        <option value="Reported" ${item.status === 'Reported' ? 'selected' : ''}>Reported</option>
+                                        <option value="Assigned" ${item.status === 'Assigned' ? 'selected' : ''}>Assigned</option>
+                                        <option value="In Progress" ${item.status === 'In Progress' ? 'selected' : ''}>In Progress</option>
+                                        <option value="Resolved" ${item.status === 'Resolved' ? 'selected' : ''}>Resolved</option>
+                                    </select>
+                                </div>` : ''}
+                            </div>
+                        </div>
+                    </article>`;
+                }).join('');
+            }
+
+            if (dashboardMode === 'map') initOrUpdateMap();
+        }
+
+        function renderAnalytics() {
+            const issues = getIssues();
+            const counts = {};
+            issues.forEach(i => { counts[i.category] = (counts[i.category] || 0) + 1; });
+            const total = issues.length || 1;
+            document.getElementById('categoryBars').innerHTML = Object.entries(counts).map(([cat, count]) => {
+                const pct = Math.round((count / total) * 100);
+                return `
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs font-bold text-black">
+                        <span>${cat}</span>
+                        <span class="font-mono">${count} (${pct}%)</span>
+                    </div>
+                    <div class="w-full h-3 bg-neutral-200 rounded-full overflow-hidden border border-black">
+                        <div class="h-full bg-red-600 rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function setupPWA() {
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredPrompt = e;
+            });
+        }
+
+        async function triggerInstall() {
+            if (!deferredPrompt) {
+                showToast('Use browser menu → "Add to Home Screen"');
+                return;
+            }
+            deferredPrompt.prompt();
+            await deferredPrompt.userChoice;
+            deferredPrompt = null;
+        }
+
+        window.onload = function() {
+            setupPWA();
+            setupLiveSyncChannel();
+            try {
+                const savedUser = localStorage.getItem(USER_KEY);
+                if (savedUser) {
+                    currentUser = JSON.parse(savedUser);
+                    if (currentUser.role === 'admin') {
+                        document.getElementById('roleLabel').textContent = 'Admin';
+                        switchRole('admin');
+                    } else {
+                        currentUser = { name: 'Anonymous User', role: 'citizen' };
+                        document.getElementById('roleLabel').textContent = 'Anonymous';
+                    }
+                    document.getElementById('welcomeOverlay').classList.add('hidden');
+                }
+            } catch {}
+            renderPrideBanner();
+            renderIssues();
+            renderAnalytics();
+        };
+    </script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js').catch(() => {});
+        }
+    </script>
+</body>
+</html>
