@@ -104,7 +104,7 @@ Our roadmap includes:
 | Project Name | CivicPulse |
 | Domain | Smart City / Civic Technology |
 | Target Location | Amravati, Maharashtra, India |
-| Project Type | Web Application / PWA |
+| Project Type | Web Application / PWA / APK |
 | Purpose | Digital Civic Complaint Management |
 | Deployment | Netlify |
 
@@ -117,14 +117,3 @@ We welcome ideas and contributions that can improve CivicPulse.
 3. Make your changes.
 4. Submit a pull request for review.
 
-## 📄 License
-
-This project is developed for educational and hackathon purposes. Licensing and reuse terms can be added as the project evolves.
-
----
-
-<p align="center">
-  **CivicPulse — Your City. Your Voice. Your Responsibility.**
-  
-  🌱 Built with the vision of a smarter and better Amravati.
-</p>
