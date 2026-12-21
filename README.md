@@ -3,15 +3,11 @@ Smart Civic  Issue Detection
 
 # 🌆 CivicPulse — Smart Civic Complaint & Grievance Management Platform
 
-### Empowering citizens. Connecting communities. Building a smarter Amravati.
-
 <p align="center">
   **A citizen-centric digital platform designed to make civic issue reporting simpler, faster, and more transparent.**
 </p>
 
-<p align="center">
-  <a href="https://civicpluse-amravati.netlify.app"><strong>🚀 LIVE DEMO</strong></a>
-</p>
+
 
 ---
 
@@ -55,11 +51,7 @@ Urban communities face several challenges in reporting and tracking local civic 
 | 📱 Mobile-Friendly Design | Designed for convenient access across devices. |
 | ⚡ PWA Support | Supports installation as a progressive web app. |
 
-## 🖥️ Live Project
 
-**Try CivicPulse here:**
-
-👉 https://civicpluse-amravati.netlify.app
 
 ## 🛠️ Technology Stack
 
